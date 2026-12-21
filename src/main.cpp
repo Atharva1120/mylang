@@ -1,0 +1,10 @@
+#include <iostream>
+#include <string>
+
+int main() {
+    std::string line;
+    while (std::cout << "> " && std::getline(std::cin, line)) {
+        if (line == "exit") break;
+        std::cout << line << '\n';
+    }
+}
