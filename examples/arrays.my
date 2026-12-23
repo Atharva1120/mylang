@@ -1,0 +1,48 @@
+nums = [5, 3, 8, 1]
+print nums
+print len(nums)
+print nums[0]
+nums[1] = 30
+push(nums, 99)
+print nums
+
+total = 0
+i = 0
+repeat (i < len(nums)) {
+    total = total + nums[i]
+    i = i + 1
+}
+print "total = " + total
+
+func biggest(list) {
+    best = list[0]
+    i = 1
+    repeat (i < len(list)) {
+        when (list[i] > best) {
+            best = list[i]
+        }
+        i = i + 1
+    }
+    give best
+}
+print "biggest = " + biggest(nums)
+print "popped " + pop(nums)
+print nums
+
+# arrays are shared, so a function can change them
+func double(list) {
+    i = 0
+    repeat (i < len(list)) {
+        list[i] = list[i] * 2
+        i = i + 1
+    }
+}
+double(nums)
+print nums
+
+mixed = ["Ana", 42, true, [1, 2]]
+print mixed
+print mixed[3][1]
+word = "hello"
+print word[1]
+print len(word)

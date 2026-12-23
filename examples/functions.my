@@ -1,0 +1,39 @@
+func add(a, b) {
+    give a + b
+}
+
+func factorial(n) {
+    when (n <= 1) {
+        give 1
+    }
+    give n * factorial(n - 1)
+}
+
+func fib(n) {
+    when (n < 2) {
+        give n
+    }
+    give fib(n - 1) + fib(n - 2)
+}
+
+func greet(name) {
+    print "Hello, " + name + "!"
+}
+
+print add(2, 3)
+print factorial(10)
+print fib(15)
+greet("Atharva")
+print add(add(1, 2), add(3, 4))
+
+# functions have their own variables
+i = 100
+func countTo(limit) {
+    i = 1
+    repeat (i <= limit) {
+        i = i + 1
+    }
+    give i
+}
+print countTo(5)
+print "global i is still " + i

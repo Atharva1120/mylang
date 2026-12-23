@@ -1,0 +1,15 @@
+x = 10
+when (x > 5) {
+    y = 99
+    x = x + 1
+    print "inside: x = " + x + ", y = " + y
+}
+print "outside: x = " + x
+
+n = 0
+repeat (n < 3) {
+    temp = n * 10
+    n = n + 1
+}
+print "n = " + n
+print y

@@ -1,0 +1,27 @@
+# add up 1 to 5
+i = 1
+total = 0
+repeat (i <= 5) {
+    total = total + i
+    i = i + 1
+}
+print "sum = " + total
+
+# FizzBuzz from 1 to 15
+n = 1
+repeat (n <= 15) {
+    when (n % 3 == 0 and n % 5 == 0) {
+        print "FizzBuzz"
+    } otherwise when (n % 3 == 0) {
+        print "Fizz"
+    } otherwise when (n % 5 == 0) {
+        print "Buzz"
+    } otherwise {
+        print n
+    }
+    n = n + 1
+}
+
+print not (5 > 3)
+print 1 > 2 or 3 > 2
+print true and not false

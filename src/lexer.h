@@ -8,10 +8,17 @@
 inline constexpr const char* KW_PRINT     = "print";
 inline constexpr const char* KW_WHEN      = "when";       // like "if"
 inline constexpr const char* KW_OTHERWISE = "otherwise";  // like "else"
+inline constexpr const char* KW_REPEAT    = "repeat";     // like "while"
+inline constexpr const char* KW_FUNC      = "func";       // defines a function
+inline constexpr const char* KW_RETURN    = "give";       // like "return"
+inline constexpr const char* KW_AND       = "and";
+inline constexpr const char* KW_OR        = "or";
+inline constexpr const char* KW_NOT       = "not";
 // =========================================================================
 
 inline bool isKeyword(const std::string& w) {
-    return w == KW_PRINT || w == KW_WHEN || w == KW_OTHERWISE;
+    return w == KW_PRINT || w == KW_WHEN || w == KW_OTHERWISE || w == KW_REPEAT ||
+           w == KW_FUNC || w == KW_RETURN || w == KW_AND || w == KW_OR || w == KW_NOT;
 }
 
 enum class TokenType { Keyword, Word, Number, Symbol, String };
@@ -29,7 +36,7 @@ inline std::vector<Token> tokenize(const std::string& line) {
         size_t start = i;
         if (std::isspace(c)) {
             i++;
-        } else if (c == '#') {                      
+        } else if (c == '#') {                       // comment: ignore rest of line
             break;
         } else if (c == '"') {
             i++;
