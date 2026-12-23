@@ -11,6 +11,7 @@ inline constexpr const char* KW_OTHERWISE = "otherwise";  // like "else"
 inline constexpr const char* KW_REPEAT    = "repeat";     // like "while"
 inline constexpr const char* KW_FUNC      = "func";       // defines a function
 inline constexpr const char* KW_RETURN    = "give";       // like "return"
+inline constexpr const char* KW_ARRAY     = "array";      // declares an array
 inline constexpr const char* KW_AND       = "and";
 inline constexpr const char* KW_OR        = "or";
 inline constexpr const char* KW_NOT       = "not";
@@ -18,7 +19,8 @@ inline constexpr const char* KW_NOT       = "not";
 
 inline bool isKeyword(const std::string& w) {
     return w == KW_PRINT || w == KW_WHEN || w == KW_OTHERWISE || w == KW_REPEAT ||
-           w == KW_FUNC || w == KW_RETURN || w == KW_AND || w == KW_OR || w == KW_NOT;
+           w == KW_FUNC || w == KW_RETURN || w == KW_ARRAY ||
+           w == KW_AND || w == KW_OR || w == KW_NOT;
 }
 
 enum class TokenType { Keyword, Word, Number, Symbol, String };

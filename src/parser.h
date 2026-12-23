@@ -362,7 +362,30 @@ struct ReturnStmt : Stmt {
         return Flow::Return;
     }
 };
-
+// array nums[10]   or   array nums = [1, 2, 3]
+struct ArrayDeclStmt : Stmt {
+    std::string name;
+    std::unique_ptr<Expr> size;   // used by:  array nums[10]
+    std::unique_ptr<Expr> init;   // used by:  array nums = [ ... ]
+    Flow exec(Env& env) const override {
+        if (size) {
+            Value n = size->eval(env);
+            auto* d = std::get_if<double>(&n);
+            if (!d || *d != std::floor(*d) || *d < 0)
+                throw std::runtime_error("The size of an array must be a whole number, 0 or more");
+            if (*d > 1000000) throw std::runtime_error("Array is too large (the limit is 1000000)");
+            auto arr = std::make_shared<ArrayData>();
+            arr->items.assign((size_t)*d, Value(0.0));
+            env.vars[name] = arr;
+        } else {
+            Value v = init->eval(env);
+            if (!std::holds_alternative<ArrayPtr>(v))
+                throw std::runtime_error(std::string("After '=' an ") + KW_ARRAY + " needs [ ... ] or another array");
+            env.vars[name] = v;
+        }
+        return Flow::Normal;
+    }
+};
 // func name(a, b) { }
 struct FuncStmt : Stmt {
     std::shared_ptr<FuncDef> def;
@@ -564,6 +587,23 @@ public:
         if (first.type == TokenType::Keyword && first.text == KW_PRINT) {
             pos++;
             s = std::make_unique<PrintStmt>(orExpr());
+        
+                    } else if (first.type == TokenType::Keyword && first.text == KW_ARRAY) {
+            pos++;
+            if (pos >= tokens.size() || tokens[pos].type != TokenType::Word)
+                throw std::runtime_error(std::string("Expected a name after '") + KW_ARRAY + "'");
+            auto decl = std::make_unique<ArrayDeclStmt>();
+            decl->name = tokens[pos++].text;
+            if (matchSymbol("[")) {
+                decl->size = orExpr();
+                if (!matchSymbol("]")) throw std::runtime_error("Missing closing ]");
+            } else if (matchSymbol("=")) {
+                decl->init = orExpr();
+            } else {
+                throw std::runtime_error(std::string("After the name, write [size] or = [ ... ], for example: ") +
+                                         KW_ARRAY + " " + decl->name + "[10]");
+            }
+            s = std::move(decl);
         } else if (first.type == TokenType::Keyword && first.text == KW_RETURN) {
             pos++;
             auto r = std::make_unique<ReturnStmt>();
@@ -577,7 +617,9 @@ public:
             auto lhs = orExpr();
             if (matchSymbol("=")) {                                    // assignment
                 auto rhs = orExpr();
-                if (auto* v = dynamic_cast<VarExpr*>(lhs.get())) {
+                 if (auto* v = dynamic_cast<VarExpr*>(lhs.get())) {
+                    if (dynamic_cast<ArrayExpr*>(rhs.get()))
+                        throw std::runtime_error("Create arrays with '" + std::string(KW_ARRAY) + " " + v->name + " = [ ... ]'");
                     s = std::make_unique<AssignStmt>(v->name, std::move(rhs));
                 } else if (auto* ix = dynamic_cast<IndexExpr*>(lhs.get())) {
                     auto st = std::make_unique<IndexAssignStmt>();
