@@ -1,0 +1,17 @@
+# my first program
+score = 72
+name = "Atharva"
+
+when (score >= 90) {
+    print name + " got an A"
+} otherwise when (score >= 60) {
+    print name + " passed"
+    when (score == 72) {
+        print "exactly 72!"
+    }
+} otherwise {
+    print name + " failed"
+}
+
+print 5 > 3
+print "apple" == "apple"

@@ -1,7 +1,18 @@
 #pragma once
 #include <cctype>
+#include <stdexcept>
 #include <string>
 #include <vector>
+
+// ===== Rename your language's keywords HERE (this is the only place) =====
+inline constexpr const char* KW_PRINT     = "print";
+inline constexpr const char* KW_WHEN      = "when";       // like "if"
+inline constexpr const char* KW_OTHERWISE = "otherwise";  // like "else"
+// =========================================================================
+
+inline bool isKeyword(const std::string& w) {
+    return w == KW_PRINT || w == KW_WHEN || w == KW_OTHERWISE;
+}
 
 enum class TokenType { Keyword, Word, Number, Symbol, String };
 
@@ -17,24 +28,33 @@ inline std::vector<Token> tokenize(const std::string& line) {
         unsigned char c = line[i];
         size_t start = i;
         if (std::isspace(c)) {
-            i++;                      
-        } else if(c=='"'){
             i++;
-            size_t textStart = i ;
-            while (i<line.size()&&line[i]!='"') i++;
-            tokens.push_back({TokenType::String,line.substr(textStart,i-textStart)});
+        } else if (c == '#') {                      
+            break;
+        } else if (c == '"') {
+            i++;
+            size_t textStart = i;
+            while (i < line.size() && line[i] != '"') i++;
+            if (i >= line.size()) throw std::runtime_error("Text is missing its closing quote");
+            tokens.push_back({TokenType::String, line.substr(textStart, i - textStart)});
             i++;
         } else if (std::isdigit(c)) {
-            while (i < line.size() && std::isdigit((unsigned char)line[i])) i++;
+            while (i < line.size() && (std::isdigit((unsigned char)line[i]) || line[i] == '.')) i++;
             tokens.push_back({TokenType::Number, line.substr(start, i - start)});
-        } else if (std::isalpha(c)) {
-            while (i < line.size() && std::isalnum((unsigned char)line[i])) i++;
+        } else if (std::isalpha(c) || c == '_') {
+            while (i < line.size() && (std::isalnum((unsigned char)line[i]) || line[i] == '_')) i++;
             std::string word = line.substr(start, i - start);
-            TokenType type = (word == "print") ? TokenType::Keyword : TokenType::Word;
-            tokens.push_back({type, word});
+            tokens.push_back({isKeyword(word) ? TokenType::Keyword : TokenType::Word, word});
         } else {
-            tokens.push_back({TokenType::Symbol, std::string(1, c)});
-            i++;
+            // two-character symbols: == != <= >=
+            if (i + 1 < line.size() && line[i + 1] == '=' &&
+                (c == '=' || c == '!' || c == '<' || c == '>')) {
+                tokens.push_back({TokenType::Symbol, line.substr(i, 2)});
+                i += 2;
+            } else {
+                tokens.push_back({TokenType::Symbol, std::string(1, c)});
+                i++;
+            }
         }
     }
     return tokens;
