@@ -28,8 +28,9 @@ inline std::string extractJsonContent(const std::string& json) {
     if (pos == std::string::npos) return "";
     pos = json.find(':', pos + key.size());
     if (pos == std::string::npos) return "";
-    pos = json.find('"', pos + 1);
-    if (pos == std::string::npos) return "";
+    pos++;
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) pos++;
+    if (pos >= json.size() || json[pos] != '"') return ""; // value was null, not a string
     pos++; // skip opening quote
 
     std::string result;
@@ -51,6 +52,7 @@ inline std::string extractJsonContent(const std::string& json) {
     }
     return result;
 }
+
 
 // Simple file-backed cache: prompt -> response
 inline std::map<std::string, std::string>& aiCache() {
@@ -92,7 +94,7 @@ inline std::string askAI(const std::string& prompt) {
             std::ofstream body(bodyFile);
             body << "{\"model\":\"nvidia/nemotron-3.5-super-vl-120b-a12b\","
                  << "\"messages\":[{\"role\":\"user\",\"content\":\"" << jsonEscape(prompt) << "\"}],"
-                 << "\"max_tokens\":128}";
+                 << "\"max_tokens\":512}";
         }
 
         std::string cmd = "curl.exe -s https://integrate.api.nvidia.com/v1/chat/completions "
