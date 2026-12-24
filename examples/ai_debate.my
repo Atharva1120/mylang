@@ -1,0 +1,37 @@
+# ============================================================
+#  AI Debate & Jury Panel  --  Showcase for mylang
+#  Demonstrates: array, func, for, ask_all (parallel), ask
+# ============================================================
+
+let topic = "Should beginners learn C++ before Python?"
+print "=== TOPIC ==="
+print topic
+print ""
+
+# Fire 3 independent AI perspectives IN PARALLEL using ask_all()
+array prompts = []
+push(prompts, "In 2 short sentences, argue FOR this: " + topic)
+push(prompts, "In 2 short sentences, argue AGAINST this: " + topic)
+push(prompts, "In 2 short sentences, give a neutral engineering take on: " + topic)
+
+
+print "Asking 3 AI panelists in parallel..."
+array replies = ask_all(prompts)
+
+array roles = ["PRO", "CON", "NEUTRAL"]
+for (let i = 0; i < len(roles); i = i + 1) {
+    print ""
+    print "[" + roles[i] + "]"
+    print replies[i]
+}
+
+# Feed all 3 replies into a final AI judge to synthesize a verdict
+func make_verdict_prompt(t, r0, r1, r2) {
+    let p = "Topic: " + t + " | PRO: " + r0 + " | CON: " + r1 + " | NEUTRAL: " + r2
+    give p + " | As a judge, give a 1-sentence final verdict."
+}
+
+print ""
+print "=== JUDGE VERDICT ==="
+let verdict = ask(make_verdict_prompt(topic, replies[0], replies[1], replies[2]))
+print verdict

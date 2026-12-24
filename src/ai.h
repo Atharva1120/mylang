@@ -6,20 +6,25 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <future>
+#include <mutex>
+#include <vector>
+
 
 // Minimal JSON string escaper so prompts with quotes/newlines don't break the request
 inline std::string jsonEscape(const std::string& s) {
     std::string out;
-    for (char c : s) {
+    for (unsigned char c : s) {
         if (c == '"') out += "\\\"";
         else if (c == '\\') out += "\\\\";
         else if (c == '\n') out += "\\n";
         else if (c == '\r') out += "\\r";
         else if (c == '\t') out += "\\t";
-        else out += c;
+        else if (c >= 32 && c < 127) out += (char)c;
     }
     return out;
 }
+
 
 // Minimal extractor for "content":"..." from the OpenAI/NVIDIA JSON reply
 inline std::string extractJsonContent(const std::string& json) {
@@ -55,6 +60,7 @@ inline std::string extractJsonContent(const std::string& json) {
 
 
 // Simple file-backed cache: prompt -> response
+inline std::mutex g_aiMutex;
 inline std::map<std::string, std::string>& aiCache() {
     static std::map<std::string, std::string> cache;
     static bool loaded = false;
@@ -82,19 +88,22 @@ inline void saveCacheEntry(const std::string& prompt, const std::string& reply) 
 }
 
 // Fallback chain: 1. Cache -> 2. NVIDIA Nemotron API -> 3. Offline Mock
-inline std::string askAI(const std::string& prompt) {
-    auto& cache = aiCache();
-    auto it = cache.find(prompt);
-    if (it != cache.end()) return it->second;
+inline std::string askAI(const std::string& prompt, int callId = 0) {
+    {
+        std::lock_guard<std::mutex> lock(g_aiMutex);
+        auto& cache = aiCache();
+        auto it = cache.find(prompt);
+        if (it != cache.end()) return it->second;
+    }
 
     const char* key = std::getenv("NVIDIA_API_KEY");
     if (key && std::string(key).rfind("nvapi-", 0) == 0) {
-        std::string bodyFile = ".ask_body.json";
+        std::string bodyFile = ".ask_body_" + std::to_string(callId) + ".json";
         {
             std::ofstream body(bodyFile);
             body << "{\"model\":\"nvidia/nemotron-3.5-super-vl-120b-a12b\","
                  << "\"messages\":[{\"role\":\"user\",\"content\":\"" << jsonEscape(prompt) << "\"}],"
-                 << "\"max_tokens\":512}";
+                 << "\"max_tokens\":4096}";
         }
 
         std::string cmd = "curl.exe -s https://integrate.api.nvidia.com/v1/chat/completions "
@@ -113,11 +122,25 @@ inline std::string askAI(const std::string& prompt) {
 
         std::string content = extractJsonContent(response);
         if (!content.empty()) {
+            std::lock_guard<std::mutex> lock(g_aiMutex);
             saveCacheEntry(prompt, content);
             return content;
         }
     }
 
-    // Offline / no-key / unauthorized fallback so demos always run
     return "[mock AI] (no valid NVIDIA_API_KEY active) You asked: \"" + prompt + "\"";
 }
+
+// Run multiple prompts concurrently and return their answers in the same order
+inline std::vector<std::string> askAllAI(const std::vector<std::string>& prompts) {
+    std::vector<std::future<std::string>> futures;
+    futures.reserve(prompts.size());
+    for (size_t i = 0; i < prompts.size(); i++) {
+        futures.push_back(std::async(std::launch::async, askAI, prompts[i], (int)i));
+    }
+    std::vector<std::string> results;
+    results.reserve(prompts.size());
+    for (auto& f : futures) results.push_back(f.get());
+    return results;
+}
+

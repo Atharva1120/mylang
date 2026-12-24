@@ -354,6 +354,18 @@ inline Value CallExpr::eval(Env& env) const {
      needArgs(name, args, 1);
      return askAI(toString(args[0]));
  }
+     if (name == "ask_all") {
+        needArgs(name, args, 1);
+        auto* a = std::get_if<ArrayPtr>(&args[0]);
+        if (!a) throw std::runtime_error("ask_all() needs an array of prompts");
+        std::vector<std::string> prompts;
+        for (const auto& item : (*a)->items) prompts.push_back(toString(item));
+        auto replies = askAllAI(prompts);
+        auto out = std::make_shared<ArrayData>();
+        for (auto& r : replies) out->items.push_back(Value(std::move(r)));
+        return out;
+    }
+
 
 
 

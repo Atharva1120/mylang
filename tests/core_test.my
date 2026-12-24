@@ -1,0 +1,36 @@
+# Variables, shadowing, operators
+let x = 10
+when (true) {
+    let x = 99
+    print x
+}
+print x
+print 2 + 3 * 4
+
+# Control flow: for, break, continue
+for (let i = 0; i < 6; i = i + 1) {
+    when (i == 2) {
+        continue
+    }
+    when (i == 5) {
+        break
+    }
+    print i
+}
+
+# Arrays & built-ins
+array nums = [3, 1, 4]
+push(nums, 2)
+print len(nums)
+print pop(nums)
+print sqrt(16)
+print type(nums)
+
+# Recursion (factorial)
+func fact(n) {
+    when (n <= 1) {
+        give 1
+    }
+    give n * fact(n - 1)
+}
+print fact(5)
