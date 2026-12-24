@@ -1,0 +1,19 @@
+let x = 10
+when (true) {
+    let x = 99
+    print x      # 99 (shadows outer x)
+}
+print x          # 10 (outer x untouched)
+
+let i = 0
+repeat (i < 6) {
+    i = i + 1
+    when (i == 3) {
+        continue
+    }
+    when (i == 5) {
+        break
+    }
+    print i      # prints 1, 2, 4
+}
+

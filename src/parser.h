@@ -14,7 +14,9 @@
 // An error that knows which line of the program it happened on
 struct LangError : std::runtime_error {
     int line;
-    LangError(const std::string& msg, int l) : std::runtime_error(msg), line(l) {}
+    int col;
+    LangError(const std::string& msg, int l, int c = 0)
+        : std::runtime_error(msg), line(l), col(c) {}
 };
 
 // ---------------- Values ----------------
@@ -57,32 +59,35 @@ inline bool truthy(const Value& v) {
 // ---------------- Scopes (variable memory) ----------------
 struct FuncDef;
 
-struct Scope {
+struct Scope : std::enable_shared_from_this<Scope> {
     std::map<std::string, Value> vars;
-    Scope* parent;
+    std::shared_ptr<Scope> parent;
     bool isFunction = false;      // true for the scope of a function call
     Value returnValue;            // what 'give' stored (function scopes only)
     // only used on the outermost (global) scope:
     std::map<std::string, std::shared_ptr<FuncDef>> functions;
     int callDepth = 0;
 
-    explicit Scope(Scope* p = nullptr) : parent(p) {}
+    explicit Scope(std::shared_ptr<Scope> p = nullptr) : parent(std::move(p)) {}
 
-    Scope* root() { Scope* s = this; while (s->parent) s = s->parent; return s; }
+    std::shared_ptr<Scope> root() {
+        auto s = shared_from_this();
+        while (s->parent) s = s->parent;
+        return s;
+    }
 
     // Reading: look in this scope, then outward (all the way to globals)
     Value* find(const std::string& name) {
-        for (Scope* s = this; s; s = s->parent) {
+        for (Scope* s = this; s; s = s->parent.get()) {
             auto it = s->vars.find(name);
             if (it != s->vars.end()) return &it->second;
         }
         return nullptr;
     }
 
-    // Writing: update the variable if it already exists (but never reach outside
-    // the current function), otherwise create it in THIS scope.
+    // Writing: update the variable if it already exists, otherwise create it in THIS scope.
     void assign(const std::string& name, Value v) {
-        for (Scope* s = this; s; s = s->parent) {
+        for (Scope* s = this; s; s = s->parent.get()) {
             auto it = s->vars.find(name);
             if (it != s->vars.end()) { it->second = std::move(v); return; }
             if (s->isFunction) break;
@@ -91,6 +96,7 @@ struct Scope {
     }
 };
 using Env = Scope;
+
 
 // ---------------- Expressions (produce a value) ----------------
 struct Expr {
@@ -221,7 +227,7 @@ struct CallExpr : Expr {
 };
 
 // ---------------- Statements (do something) ----------------
-enum class Flow { Normal, Return };   // Return = a 'give' was executed, stop the function
+enum class Flow { Normal, Return ,Break,Continue};   // Return = a 'give' was executed, stop the function
 
 struct Stmt {
     int line = 0;    // which line of the program this came from
@@ -234,13 +240,15 @@ struct FuncDef {
     std::string name;
     std::vector<std::string> params;
     Block body;
+    std::shared_ptr<Scope> closure;   // captured scope where func was defined
 };
 
 // Runs statements; if one fails, attaches its line number to the error
 inline Flow execBlock(const Block& b, Env& env) {
     for (const auto& s : b) {
         try {
-            if (s->exec(env) == Flow::Return) return Flow::Return;
+            Flow f = s->exec(env);
+            if (f != Flow::Normal) return f;
         } catch (const LangError&) {
             throw;                                   // already has a line number
         } catch (const std::runtime_error& e) {
@@ -250,10 +258,11 @@ inline Flow execBlock(const Block& b, Env& env) {
     return Flow::Normal;
 }
 
+
 // Runs a block in its own fresh scope (variables made inside vanish afterwards)
 inline Flow execScoped(const Block& b, Env& env) {
-    Scope inner(&env);
-    return execBlock(b, inner);
+    auto inner = std::make_shared<Scope>(env.shared_from_this());
+    return execBlock(b, *inner);
 }
 
 inline void needArgs(const std::string& fn, const std::vector<Value>& a, size_t n) {
@@ -288,9 +297,62 @@ inline Value CallExpr::eval(Env& env) const {
         (*a)->items.pop_back();
         return v;
     }
+        if (name == "input") {
+        if (args.size() > 1) throw std::runtime_error("input() expects 0 or 1 prompt value");
+        if (args.size() == 1) std::cout << toString(args[0]);
+        std::string line;
+        std::getline(std::cin, line);
+        return line;
+    }
+    if (name == "type") {
+        needArgs(name, args, 1);
+        if (std::holds_alternative<std::monostate>(args[0])) return std::string("nothing");
+        if (std::holds_alternative<double>(args[0])) return std::string("number");
+        if (std::holds_alternative<std::string>(args[0])) return std::string("string");
+        if (std::holds_alternative<bool>(args[0])) return std::string("bool");
+        return std::string("array");
+    }
+    if (name == "to_num") {
+        needArgs(name, args, 1);
+        if (auto* d = std::get_if<double>(&args[0])) return *d;
+        if (auto* s = std::get_if<std::string>(&args[0])) {
+            try { return std::stod(*s); }
+            catch (...) { throw std::runtime_error("to_num(): cannot convert '" + *s + "' to a number"); }
+        }
+        throw std::runtime_error("to_num() needs a string or number");
+    }
+    if (name == "to_str") {
+        needArgs(name, args, 1);
+        return toString(args[0]);
+    }
+    if (name == "abs") {
+        needArgs(name, args, 1);
+        auto* d = std::get_if<double>(&args[0]);
+        if (!d) throw std::runtime_error("abs() needs a number");
+        return std::fabs(*d);
+    }
+    if (name == "floor") {
+        needArgs(name, args, 1);
+        auto* d = std::get_if<double>(&args[0]);
+        if (!d) throw std::runtime_error("floor() needs a number");
+        return std::floor(*d);
+    }
+    if (name == "ceil") {
+        needArgs(name, args, 1);
+        auto* d = std::get_if<double>(&args[0]);
+        if (!d) throw std::runtime_error("ceil() needs a number");
+        return std::ceil(*d);
+    }
+    if (name == "sqrt") {
+        needArgs(name, args, 1);
+        auto* d = std::get_if<double>(&args[0]);
+        if (!d || *d < 0) throw std::runtime_error("sqrt() needs a non-negative number");
+        return std::sqrt(*d);
+    }
+
 
     // ----- user-defined functions -----
-    Scope* root = env.root();
+    auto root = env.root();
     auto it = root->functions.find(name);
     if (it == root->functions.end()) throw std::runtime_error("Undefined function: " + name);
     std::shared_ptr<FuncDef> def = it->second;
@@ -303,13 +365,13 @@ inline Value CallExpr::eval(Env& env) const {
         Scope* r;
         explicit DepthGuard(Scope* s) : r(s) { r->callDepth++; }
         ~DepthGuard() { r->callDepth--; }
-    } guard(root);
+    } guard(root.get());
 
-    Scope local(root);                      // a function sees globals, but has its own variables
-    local.isFunction = true;
-    for (size_t i = 0; i < args.size(); i++) local.vars[def->params[i]] = args[i];
-    execBlock(def->body, local);
-    return local.returnValue;               // 'nothing' if the function never used 'give'
+       auto local = std::make_shared<Scope>(def->closure ? def->closure : root);
+    local->isFunction = true;
+    for (size_t i = 0; i < args.size(); i++) local->vars[def->params[i]] = args[i];
+    execBlock(def->body, *local);
+    return local->returnValue;
 }
 
 struct PrintStmt : Stmt {
@@ -335,6 +397,25 @@ struct AssignStmt : Stmt {
     AssignStmt(std::string n, std::unique_ptr<Expr> e) : name(std::move(n)), expr(std::move(e)) {}
     Flow exec(Env& env) const override { env.assign(name, expr->eval(env)); return Flow::Normal; }
 };
+// let x = 10   (always creates in the current scope, shadowing outer variables)
+struct LetStmt : Stmt {
+    std::string name;
+    std::unique_ptr<Expr> expr;
+    LetStmt(std::string n, std::unique_ptr<Expr> e) : name(std::move(n)), expr(std::move(e)) {}
+    Flow exec(Env& env) const override {
+        env.vars[name] = expr->eval(env);
+        return Flow::Normal;
+    }
+};
+
+struct BreakStmt : Stmt {
+    Flow exec(Env&) const override { return Flow::Break; }
+};
+
+struct ContinueStmt : Stmt {
+    Flow exec(Env&) const override { return Flow::Continue; }
+};
+
 
 // list[index] = value
 struct IndexAssignStmt : Stmt {
@@ -356,7 +437,7 @@ struct ReturnStmt : Stmt {
     std::unique_ptr<Expr> expr;   // may be empty
     Flow exec(Env& env) const override {
         Scope* s = &env;
-        while (s && !s->isFunction) s = s->parent;
+        while (s && !s->isFunction) s = s->parent.get();
         if (!s) throw std::runtime_error(std::string("'") + KW_RETURN + "' can only be used inside a function");
         s->returnValue = expr ? expr->eval(env) : Value{};
         return Flow::Return;
@@ -389,8 +470,13 @@ struct ArrayDeclStmt : Stmt {
 // func name(a, b) { }
 struct FuncStmt : Stmt {
     std::shared_ptr<FuncDef> def;
-    Flow exec(Env& env) const override { env.root()->functions[def->name] = def; return Flow::Normal; }
+    Flow exec(Env& env) const override {
+        def->closure = env.shared_from_this();
+        env.root()->functions[def->name] = def;
+        return Flow::Normal;
+    }
 };
+
 
 // when (...) { } otherwise when (...) { } otherwise { }
 struct IfStmt : Stmt {
@@ -411,11 +497,34 @@ struct WhileStmt : Stmt {
     Block body;
     Flow exec(Env& env) const override {
         while (truthy(cond->eval(env))) {
-            if (execScoped(body, env) == Flow::Return) return Flow::Return;
+            Flow f = execScoped(body, env);
+            if (f == Flow::Return) return Flow::Return;
+            if (f == Flow::Break) break;
+            // Flow::Continue just moves on to the next while condition check
         }
         return Flow::Normal;
     }
 };
+// for (init; cond; step) { body }
+struct ForStmt : Stmt {
+    std::unique_ptr<Stmt> init;
+    std::unique_ptr<Expr> cond;
+    std::unique_ptr<Stmt> step;
+    Block body;
+    Flow exec(Env& env) const override {
+        auto loopScope = std::make_shared<Scope>(env.shared_from_this());
+        if (init) init->exec(*loopScope);
+        while (!cond || truthy(cond->eval(*loopScope))) {
+            Flow f = execScoped(body, *loopScope);
+            if (f == Flow::Return) return Flow::Return;
+            if (f == Flow::Break) break;
+            if (step) step->exec(*loopScope);
+        }
+        return Flow::Normal;
+    }
+};
+
+
 
 // ---------------- Parser for ONE line ----------------
 class Parser {
@@ -580,7 +689,34 @@ public:
         if (!matchSymbol("{")) throw std::runtime_error("Expected { after the function header");
         expectEnd();
     }
-
+        // Parses: ( init ; cond ; step ) {   (after 'for' keyword)
+    void forHeader(std::unique_ptr<Stmt>& init, std::unique_ptr<Expr>& cond, std::unique_ptr<Stmt>& step) {
+        if (!matchSymbol("(")) throw std::runtime_error("Expected ( after 'for'");
+        // Split tokens inside (...) by ';'
+        std::vector<Token> parts[3];
+        int part = 0, depth = 0;
+        while (pos < tokens.size()) {
+            const Token& t = tokens[pos++];
+            if (t.type == TokenType::Symbol && t.text == "(") depth++;
+            if (t.type == TokenType::Symbol && t.text == ")") {
+                if (depth == 0) break;
+                depth--;
+            }
+            if (t.type == TokenType::Symbol && t.text == ";" && depth == 0) {
+                part++;
+                if (part > 2) throw std::runtime_error("Too many ';' in 'for' header");
+                continue;
+            }
+            parts[part].push_back(t);
+        }
+        if (part != 2) throw std::runtime_error("'for' expects (init; cond; step)");
+        if (!matchSymbol("{")) throw std::runtime_error("Expected { after 'for' header");
+        expectEnd();
+        if (!parts[0].empty()) init = Parser(parts[0]).statement();
+        if (!parts[1].empty()) cond = Parser(parts[1]).orExpr();
+        if (!parts[2].empty()) step = Parser(parts[2]).statement();
+    }
+    std::unique_ptr<Expr> parseExpr() { auto e = orExpr(); expectEnd(); return e; }
     std::unique_ptr<Stmt> statement() {
         std::unique_ptr<Stmt> s;
         const Token& first = tokens[pos];
@@ -604,6 +740,24 @@ public:
                                          KW_ARRAY + " " + decl->name + "[10]");
             }
             s = std::move(decl);
+                    } else if (first.type == TokenType::Keyword && first.text == KW_LET) {
+            pos++;
+            if (pos >= tokens.size() || tokens[pos].type != TokenType::Word)
+                throw std::runtime_error(std::string("Expected a variable name after '") + KW_LET + "'");
+            std::string varName = tokens[pos++].text;
+            if (!matchSymbol("="))
+                throw std::runtime_error("Expected '=' after variable name '" + varName + "'");
+            auto rhs = orExpr();
+            if (dynamic_cast<ArrayExpr*>(rhs.get()))
+                throw std::runtime_error("Create arrays with '" + std::string(KW_ARRAY) + " " + varName + " = [ ... ]'");
+            s = std::make_unique<LetStmt>(varName, std::move(rhs));
+        } else if (first.type == TokenType::Keyword && first.text == KW_BREAK) {
+            pos++;
+            s = std::make_unique<BreakStmt>();
+        } else if (first.type == TokenType::Keyword && first.text == KW_CONTINUE) {
+            pos++;
+            s = std::make_unique<ContinueStmt>();
+
         } else if (first.type == TokenType::Keyword && first.text == KW_RETURN) {
             pos++;
             auto r = std::make_unique<ReturnStmt>();
@@ -664,6 +818,8 @@ class ProgramParser {
             if (isKeyword(l[0], KW_WHEN)) b.push_back(parseIf());
             else if (isKeyword(l[0], KW_REPEAT)) b.push_back(parseLoop());
             else if (isKeyword(l[0], KW_FUNC)) b.push_back(parseFunc());
+            else if (isKeyword(l[0], KW_FOR)) b.push_back(parseFor());
+
             else {
                 auto s = Parser(l).statement();
                 s->line = numbers[idx];
@@ -672,6 +828,16 @@ class ProgramParser {
             }
         }
         return b;
+    }
+        std::unique_ptr<Stmt> parseFor() {
+        auto node = std::make_unique<ForStmt>();
+        node->line = numbers[idx];
+        Parser(lines[idx], 1).forHeader(node->init, node->cond, node->step);
+        idx++;
+        node->body = parseBlock();
+        if (!atCloseBrace()) throw std::runtime_error("Missing '}' to close '" + std::string(KW_FOR) + "'");
+        idx++;
+        return node;
     }
 
     std::unique_ptr<Stmt> parseFunc() {
@@ -738,15 +904,20 @@ public:
     ProgramParser(std::vector<std::vector<Token>> l, std::vector<int> n)
         : lines(std::move(l)), numbers(std::move(n)) {}
 
-    Block parseProgram() {
+         Block parseProgram() {
         try {
             Block b = parseBlock();
-            if (idx < lines.size()) throw std::runtime_error("Stray '}' with no matching '" + std::string(KW_WHEN) + "'");
+            if (idx < lines.size()) throw std::runtime_error("Stray '}' with no matching block");
             return b;
         } catch (const std::runtime_error& e) {
-            int n = 0;
-            if (!numbers.empty()) n = idx < numbers.size() ? numbers[idx] : numbers.back();
-            throw LangError(e.what(), n);
+            int n = 0, c = 0;
+            if (!numbers.empty()) {
+                size_t i = idx < numbers.size() ? idx : numbers.size() - 1;
+                n = numbers[i];
+                if (!lines[i].empty()) c = lines[i][0].col;
+            }
+            throw LangError(e.what(), n, c);
         }
     }
+
 };

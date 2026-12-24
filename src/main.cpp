@@ -36,12 +36,18 @@ int blockChange(const std::string& line) {
 }
 
 void report(const LangError& e, bool showLine) {
-    if (showLine) std::cout << "Error on line " << e.line << ": " << e.what() << '\n';
-    else std::cout << "Error: " << e.what() << '\n';
+    if (showLine) {
+        std::cout << "Error on line " << e.line;
+        if (e.col > 0) std::cout << ", col " << e.col;
+        std::cout << ": " << e.what() << '\n';
+    } else {
+        std::cout << "Error: " << e.what() << '\n';
+    }
 }
 
+
 int main(int argc, char* argv[]) {
-    Env env;
+    auto env = std::make_shared<Env>();
 
     if (argc > 1) {                                  // ./mylang file.my
         std::ifstream file(argv[1]);
@@ -49,7 +55,7 @@ int main(int argc, char* argv[]) {
         std::vector<std::string> source;
         std::string line;
         while (std::getline(file, line)) source.push_back(line);
-        try { run(source, env); }
+        try { run(source, *env); }
         catch (const LangError& e) { report(e, true); return 1; }
         catch (const std::exception& e) { std::cout << "Error: " << e.what() << '\n'; return 1; }
         return 0;
@@ -65,7 +71,7 @@ int main(int argc, char* argv[]) {
             source.push_back(line);
             depth += blockChange(line);
         }
-        try { run(source, env); }
+        try { run(source, *env); }
         catch (const LangError& e) { report(e, source.size() > 1); }
         catch (const std::exception& e) { std::cout << "Error: " << e.what() << '\n'; }
     }
