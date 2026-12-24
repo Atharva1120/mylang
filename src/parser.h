@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 #include "lexer.h"
+#include "ai.h"
 
 // An error that knows which line of the program it happened on
 struct LangError : std::runtime_error {
@@ -349,6 +350,11 @@ inline Value CallExpr::eval(Env& env) const {
         if (!d || *d < 0) throw std::runtime_error("sqrt() needs a non-negative number");
         return std::sqrt(*d);
     }
+     if (name == "ask") {
+     needArgs(name, args, 1);
+     return askAI(toString(args[0]));
+ }
+
 
 
     // ----- user-defined functions -----
